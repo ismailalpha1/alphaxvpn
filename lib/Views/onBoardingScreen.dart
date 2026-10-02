@@ -84,63 +84,44 @@ class _OnBoardingScreenState extends State<OnBoardingScreen> {
                 }),
               ),
             ),
-
-            ///Dots
-            Expanded(
-              flex: 0,
-              child: Container(
-                height: 8,
-                width: MediaQuery.of(context).size.width,
-                child: Row(
-                  children: List.generate(
-                    contents.length, 
-                      (index) => buildDot(index: index)
-                    )
-                  ),
-                ),
-            )
-            Expanded(
-              flex:1,
-              child: Column(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+              child: Row(
                 children: [
                   Expanded(
-                    flex:2,
-                    child:Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8.0,horizontal: 4),
-                      child: SimpleButton(text: 'Next',tap: ()async{
-                          // Navigate to the next screen
-                          if (currentIndex == contents.length - 1) {
-                            var sharedpreference = await SharedPreferences.getInstance();
-                            sharedpreference.setBool('newUser', true);
-                            // Navigate to the next screen
-                            Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => SplashScreen()));
-                          } 
-                            _pageController?.nextPage(
-                              duration: const Duration(milliseconds: 100),
-                              curve: Curves.bounceInOut,
-                            );
-                        },
+                    child: ElevatedButton(
+                      onPressed: () {
+                        if (_currentIndex < contents.length - 1) {
+                          _pageController.nextPage(
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeInOut,
+                          );
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: blue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                  )
-                ),
-
-                InkWell(
-                  onTap: ()async{
-                    var sharedpreference = await SharedPreferences.getInstance();
-                    sharedpreference.setBool('newUser', true);
-                    // Navigate to the next screen
-                    Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => SplashScreen()));
-                  },
-                  child: Text(
-                    'Skip',
-                    style: boldStyle.copyWith(
-                      fontSize: 16,
+                      child: const Text('Next'),
                     ),
                   ),
-                )
-                ]
-              )
-            )
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () {},
+              child: const Text(
+                'Skip',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontFamily: 'UBold',
+                ),
+              ),
+            ),
           ],
         ),
       ),
