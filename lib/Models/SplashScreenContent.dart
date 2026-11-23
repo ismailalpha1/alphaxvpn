@@ -1,32 +1,33 @@
-class SplashScreenContent {
-  String image;
-  String title;
-  String description;
 
-  SplashScreenContent({
+class SplashScreenContent {
+  final String image;
+  final String title;
+  final String description;
+
+  const SplashScreenContent({
     required this.image,
     required this.title,
     required this.description,
   });
 }
 
-List<SplashScreenContent> contents = [
-  SplashScreenContent(
-    title: '100% Safe and Secured',
+final List<SplashScreenContent> contents = [
+  const SplashScreenContent(
     image: 'assets/images/safe.svg',
+    title: '100% Safe and Secured',
     description:
-        'Surf the web without fear! Our VPN provides robust encryption to guarantee your online privacy.',
+    'Protect your online privacy and keep your personal data secure.',
   ),
-  SplashScreenContent(
-    title: 'Upto 3 Times Faster',
-    image: 'assets/images/fastloading.svg',
+  const SplashScreenContent(
+    image: 'assets/images/safe.svg',
+    title: 'Fast and Reliable',
     description:
-        'Download, stream, and surf with breakneck speed! Our VPN accelerates your connection, reducing buffering.',
+    'Enjoy a smooth browsing experience wherever you connect.',
   ),
-  SplashScreenContent(
-    title: 'High Speed Server',
-    image: 'assets/images/speed.svg',
+  const SplashScreenContent(
+    image: 'assets/images/safe.svg',
+    title: 'Your Privacy Matters',
     description:
-        'Unleash the power of high-speed servers! Access content worldwide with minimal buffering.',
+    'Browse the internet with greater privacy and peace of mind.',
   ),
 ];
