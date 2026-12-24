@@ -1,6 +1,11 @@
 apply plugin: 'com.android.library'
 android {
     compileSdkVersion 30
+    namespace 'de.blinkt.openvpn'
+    buildFeatures {
+        aidl true
+        buildConfig true
+    }
 
     defaultConfig {
         minSdkVersion 16

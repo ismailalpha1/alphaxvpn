@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import de.blinkt.openvpn.VpnProfile;
 import de.blinkt.openvpn.core.ConfigParser;
 import de.blinkt.openvpn.core.OpenVPNService;
-import de.blinkt.openvpn.core.OpenVPNThread;
 import de.blinkt.openvpn.core.ProfileManager;
 import de.blinkt.openvpn.core.VPNLaunchHelper;
 import io.flutter.embedding.android.FlutterActivity;
@@ -85,6 +84,12 @@ public class MainActivity extends FlutterActivity {
     }
 
     @Override
+    public void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        attached = true;
+    }
+
+    @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         LocalBroadcastManager.getInstance(this).registerReceiver(new BroadcastReceiver() {
             @Override
@@ -130,11 +135,13 @@ public class MainActivity extends FlutterActivity {
             @Override
             public void onListen(Object arguments, EventChannel.EventSink events) {
                 vpnStageSink = events;
+                String stage = OpenVPNService.getStatus();
+                setStage(stage == null || stage.isEmpty() ? "DISCONNECTED" : stage);
             }
 
             @Override
             public void onCancel(Object arguments) {
-                vpnStageSink.endOfStream();
+                vpnStageSink = null;
             }
         });
 
@@ -147,7 +154,7 @@ public class MainActivity extends FlutterActivity {
 
             @Override
             public void onCancel(Object arguments) {
-
+                vpnStatusSink = null;
             }
         });
 
@@ -155,8 +162,10 @@ public class MainActivity extends FlutterActivity {
         vpnControlMethod.setMethodCallHandler((call, result) -> {
             switch (call.method) {
                 case "stop":
-                    OpenVPNThread.stop();
-                    setStage("disconnected");
+                    Intent disconnect = new Intent(MainActivity.this, OpenVPNService.class);
+                    disconnect.setAction(OpenVPNService.DISCONNECT_VPN);
+                    startService(disconnect);
+                    result.success(null);
                     break;
                 case "start":
                     config = call.argument("config");
@@ -171,16 +180,21 @@ public class MainActivity extends FlutterActivity {
 
                     if (config == null || name == null) {
                         Log.e(TAG, "Config not valid!");
+                        result.error("INVALID_CONFIG", "Config not valid", null);
                         return;
                     }
 
-                    prepareVPN();
+                    String error = prepareVPN();
+                    if (error == null) result.success(null);
+                    else result.error("VPN_START_FAILED", error, null);
                     break;
                 case "refresh":
                     updateVPNStages();
+                    result.success(null);
                     break;
                 case "refresh_status":
                     updateVPNStatus();
+                    result.success(null);
                     break;
                 case "stage":
                     result.success(OpenVPNService.getStatus());
@@ -189,14 +203,19 @@ public class MainActivity extends FlutterActivity {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
                         Intent intent = new Intent(Settings.ACTION_VPN_SETTINGS);
                         startActivity(intent);
+                        result.success(null);
+                    } else {
+                        result.error("UNSUPPORTED", "Always-on VPN requires Android 7 or later", null);
                     }
                     break;
+                default:
+                    result.notImplemented();
             }
         });
 
     }
 
-    private void prepareVPN() {
+    private String prepareVPN() {
         if (isConnected()) {
             setStage("prepare");
 
@@ -204,22 +223,29 @@ public class MainActivity extends FlutterActivity {
                 ConfigParser configParser = new ConfigParser();
                 configParser.parseConfig(new StringReader(config));
                 vpnProfile = configParser.convertProfile();
-            } catch (IOException e) {
-                e.printStackTrace();
-            } catch (ConfigParser.ConfigParseError configParseError) {
-                configParseError.printStackTrace();
+            } catch (IOException | ConfigParser.ConfigParseError e) {
+                Log.e(TAG, "Invalid VPN config", e);
+                vpnProfile = null;
+                setStage("disconnected");
+                return "Invalid VPN configuration";
             }
 
             Intent vpnIntent = VpnService.prepare(this);
             if (vpnIntent != null) startActivityForResult(vpnIntent, VPN_REQUEST_ID);
             else startVPN();
+            return null;
         } else {
             setStage("nonetwork");
+            return "No network connection";
         }
     }
 
     private void startVPN() {
         try {
+            if (vpnProfile == null) {
+                setStage("disconnected");
+                return;
+            }
             setStage("connecting");
 
             if (vpnProfile.checkProfile(this) != de.blinkt.openvpn.R.string.no_error_found) {
@@ -245,7 +271,8 @@ public class MainActivity extends FlutterActivity {
             VPNLaunchHelper.startOpenVpn(vpnProfile, this);
         } catch (RemoteException e) {
             setStage("disconnected");
-            e.printStackTrace();
+            Log.e(TAG, "Cannot start VPN", e);
+            Toast.makeText(this, "Cannot start VPN: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -255,7 +282,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     private void updateVPNStatus() {
-        if (attached) vpnStatusSink.success(localJson.toString());
+        if (attached && vpnStatusSink != null && localJson != null) vpnStatusSink.success(localJson.toString());
     }
 
 
@@ -286,6 +313,8 @@ public class MainActivity extends FlutterActivity {
                 if (vpnStageSink != null && attached) vpnStageSink.success("connected");
                 break;
             case "DISCONNECTED":
+            case "NOPROCESS":
+            case "EXITING":
                 if (vpnStageSink != null && attached) vpnStageSink.success("disconnected");
                 break;
             case "WAIT":
@@ -295,18 +324,21 @@ public class MainActivity extends FlutterActivity {
                 if (vpnStageSink != null && attached) vpnStageSink.success("authenticating");
                 break;
             case "RECONNECTING":
+            case "CONNECTRETRY":
                 if (vpnStageSink != null && attached) vpnStageSink.success("reconnect");
                 break;
             case "NONETWORK":
                 if (vpnStageSink != null && attached) vpnStageSink.success("no_connection");
                 break;
             case "CONNECTING":
+            case "VPN_GENERATE_CONFIG":
                 if (vpnStageSink != null && attached) vpnStageSink.success("connecting");
                 break;
             case "PREPARE":
                 if (vpnStageSink != null && attached) vpnStageSink.success("prepare");
                 break;
             case "DENIED":
+            case "AUTH_FAILED":
                 if (vpnStageSink != null && attached) vpnStageSink.success("denied");
                 break;
         }

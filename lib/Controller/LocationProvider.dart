@@ -34,28 +34,18 @@ import 'package:vpn_app/Models/vpn.dart';
 
 class LocationProvider extends ChangeNotifier {
   List<Vpn> _vpnList = Pref.vpnList;
-  List<String> _countrylist = Pref.getStoredCountries();
-  List<String> _flaglist = Pref.getStoredCountryFlags();
-
   bool _isLoading = false;
   String? _error;
 
   List<Vpn> get vpnList => _vpnList;
-  List<String> get countrylist => _countrylist;
-  List<String> get flaglist => _flaglist;
+  List<String> get countrylist =>
+      (_vpnList.map((vpn) => vpn.CountryLong).where((country) => country.isNotEmpty).toSet().toList()
+        ..sort());
 
   bool get isLoading => _isLoading;
   String? get error => _error;
 
   Future<void> getVpnData() async {
-    _isLoading = true;
-    _vpnList.clear();
-    _vpnList = await Api.getVpnServers();
-    _isLoading = false;
-    notifyListeners();
-  }
-
-  Future<void> getCountriesData() async {
     if (_isLoading) return;
 
     _isLoading = true;
@@ -63,13 +53,12 @@ class LocationProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final countries = await Api.getCountries();
-      final flags = await Api.getCountriesFlags();
-
-      _countrylist = countries;
-      _flaglist = flags;
+      _vpnList = await Api.getVpnServers();
     } catch (e) {
-      _error = 'Failed to load VPN servers: $e';
+      debugPrint('Failed to load VPN servers: $e');
+      _error = _vpnList.isEmpty
+          ? 'Could not load VPN servers. Check your internet connection and try again.'
+          : 'Could not refresh servers. Showing cached servers, which may be offline.';
     } finally {
       _isLoading = false;
       notifyListeners();

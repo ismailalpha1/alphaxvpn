@@ -1,10 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_share/flutter_share.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:rating_dialog/rating_dialog.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:store_redirect/store_redirect.dart';
 import 'package:vpn_app/Constant.dart';
+import 'package:vpn_app/Controller/services/vpn_engine.dart';
 import 'package:vpn_app/Views/CustomWidget/SideNavigationItem.dart';
 import 'package:vpn_app/Views/IPDetailsScreen.dart';
 import 'package:vpn_app/Views/LocationScreen.dart';
@@ -69,6 +70,42 @@ class _SideNavigationBarState extends State<SideNavigationBar> {
                 Navigator.push(context,
                     MaterialPageRoute(builder: (context) => LocationScreen()));
               }),
+          SideNavigationItem(
+              icon: Icons.security,
+              title: 'Android VPN settings',
+              onTap: () async {
+                final openSettings = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Android VPN settings'),
+                    content: const Text(
+                      'To block traffic without a VPN, enable Always-on VPN and '
+                      '"Block connections without VPN" for this app in Android settings. '
+                      'Availability depends on your device. Verify protection on your device.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('Open settings'),
+                      ),
+                    ],
+                  ),
+                );
+                if (openSettings != true || !context.mounted) return;
+                try {
+                  await VpnEngine.openKillSwitch();
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Could not open Android VPN settings.')),
+                    );
+                  }
+                }
+              }),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 15),
             child: Divider(
@@ -90,7 +127,7 @@ class _SideNavigationBarState extends State<SideNavigationBar> {
               onTap: () async{
                 final String appLink='https://play.google.com/store/apps/details?id=com.example.Vpn';
                 final String message = 'Check out Our app: $appLink';
-                await FlutterShare.share(title: 'Share app',text: message,linkUrl: appLink);
+                await Share.share(message, subject: 'Share app');
           }),
           SideNavigationItem(icon: CupertinoIcons.star, title: 'Rate Us',
               onTap: (){

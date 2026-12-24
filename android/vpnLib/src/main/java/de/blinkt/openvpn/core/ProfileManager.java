@@ -254,7 +254,7 @@ public class ProfileManager {
         SharedPreferences prefs = Preferences.getDefaultSharedPreferences(context);
 
         String uuid = prefs.getString("alwaysOnVpn", null);
-        return get(uuid);
+        return uuid == null ? tmpprofile : get(uuid);
 
     }
 

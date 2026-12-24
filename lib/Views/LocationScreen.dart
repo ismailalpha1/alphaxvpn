@@ -322,9 +322,6 @@ class LocationScreenState extends State<LocationScreen> {
 
       final provider = context.read<LocationProvider>();
 
-      await provider.getCountriesData();
-      if (!mounted) return;
-
       await provider.getVpnData();
     });
   }
@@ -347,16 +344,23 @@ class LocationScreenState extends State<LocationScreen> {
       ),
       body: provider.isLoading
           ? loadingWidget()
-          : provider.error != null
-          ? Center(
-        child: Text(
-          provider.error!,
-          textAlign: TextAlign.center,
-        ),
-      )
-          : provider.countrylist.isEmpty
-          ? VPNNotFound()
-          : serverData(provider),
+          : Column(
+              children: [
+                if (provider.error != null)
+                  ListTile(
+                    title: Text(provider.error!, style: const TextStyle(color: Colors.white)),
+                    trailing: TextButton(
+                      onPressed: provider.getVpnData,
+                      child: const Text('Retry'),
+                    ),
+                  ),
+                Expanded(
+                  child: provider.countrylist.isEmpty
+                      ? VPNNotFound()
+                      : serverData(provider),
+                ),
+              ],
+            ),
     );
   }
 

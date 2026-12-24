@@ -21,10 +21,38 @@ app.use(helmet());
 app.use(compression());
 app.use(cors({
   origin: process.env.CORS_ORIGIN || '*',
-  methods: ['GET', 'POST'],
-  credentials: true
+  methods: ['GET']
 }));
+app.use(rateLimit);
 app.use(express.json());
+
+// Minimal in-memory per-IP rate limit (60 requests/minute)
+const hits = new Map();
+function rateLimit(req, res, next) {
+  const now = Date.now();
+  const entry = hits.get(req.ip);
+  if (!entry || now > entry.reset) {
+    hits.set(req.ip, { count: 1, reset: now + 60000 });
+    return next();
+  }
+  if (++entry.count > 60) {
+    return res.status(429).json({ error: 'Too many requests' });
+  }
+  next();
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, e] of hits) if (now > e.reset) hits.delete(ip);
+}, 60000).unref();
+
+// Admin endpoints require ADMIN_TOKEN (disabled when unset)
+function requireAdmin(req, res, next) {
+  const token = process.env.ADMIN_TOKEN;
+  if (!token || req.get('Authorization') !== `Bearer ${token}`) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  next();
+}
 
 // VPNGate API endpoint
 const VPNGATE_API_URL = 'https://www.vpngate.net/api/iphone/';
@@ -114,14 +142,13 @@ app.get('/api/vpn-servers', async (req, res) => {
 
     res.status(503).json({
       error: 'Failed to fetch VPN servers',
-      message: error.message,
       timestamp: new Date().toISOString()
     });
   }
 });
 
 // Cache management endpoint
-app.post('/api/cache/clear', (req, res) => {
+app.post('/api/cache/clear', requireAdmin, (req, res) => {
   const keys = cache.keys();
   cache.flushAll();
   res.json({
@@ -131,7 +158,7 @@ app.post('/api/cache/clear', (req, res) => {
 });
 
 // Get cache statistics
-app.get('/api/cache/stats', (req, res) => {
+app.get('/api/cache/stats', requireAdmin, (req, res) => {
   const stats = cache.getStats();
   res.json({
     keys: cache.keys(),

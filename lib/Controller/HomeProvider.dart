@@ -1,6 +1,7 @@
 import 'dart:convert';
+import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:vpn_app/Constant.dart';
 import 'package:vpn_app/Controller/Helpers/Pref.dart';
 import 'package:vpn_app/Controller/services/vpn_engine.dart';
@@ -10,6 +11,25 @@ import 'package:vpn_app/Models/vpn_Configuration.dart';
 class HomeProvider extends ChangeNotifier {
   Vpn vpn = Pref.vpn;
   var vpnState = VpnEngine.vpnDisconnected;
+  late final StreamSubscription<String> _stageSubscription;
+  bool _commandInProgress = false;
+
+  HomeProvider() {
+    _stageSubscription = VpnEngine.vpnStageSnapshot().listen(
+      changevpnState,
+      onError: (Object error) => debugPrint('VPN status error: $error'),
+    );
+  }
+
+  @override
+  void dispose() {
+    _stageSubscription.cancel();
+    super.dispose();
+  }
+
+  bool get canConnect => vpnState == VpnEngine.vpnDisconnected ||
+      vpnState == VpnEngine.vpnDenied ||
+      vpnState == VpnEngine.vpnNoConnection;
   // Vpn? _vpn;
 
   // Vpn? get vpn => _vpn;
@@ -35,45 +55,30 @@ class HomeProvider extends ChangeNotifier {
   // }
 
   Future<void> connectToVpn(BuildContext context) async {
-    // Check whether a VPN server has been selected
-    // final selectedVpn = vpn;
-    //
-    // if (selectedVpn == null) {
-    //   debugPrint('Please select a VPN server first.');
-    //   return;
-    // }
-    //
-    // if (selectedVpn.OpenVPNConfigDataBase64.isEmpty) {
-    //   debugPrint('VPN configuration is empty.');
-    //   return;
-    // }
-    //
-    // if (vpnState == VpnEngine.vpnDisconnected) {
-    //   final data = Base64Decoder()
-    //       .convert(selectedVpn.OpenVPNConfigDataBase64);
-    //
-    //   final config = Utf8Decoder().convert(data);
-    //
-    //   final vpnConfig = VpnConfig(
-    //     country: selectedVpn.CountryLong,
-    //     username: 'vpn',
-    //     password: 'vpn',
-    //     config: config,
-    //   );
-    //
-    //   await VpnEngine.startVpn(vpnConfig);
-    //   notifyListeners();
-    // } else {
-    //   await VpnEngine.stopVpn();
-    //   notifyListeners();
-    // }
+    if (_commandInProgress) return;
+    if (vpnState != VpnEngine.vpnConnected && !canConnect) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please wait for the connection attempt to finish.')),
+      );
+      return;
+    }
+
+    if (vpnState != VpnEngine.vpnConnected && vpn.OpenVPNConfigDataBase64.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select a VPN server first.')),
+      );
+      return;
+    }
+
+    _commandInProgress = true;
     try {
-      debugPrint('Starting VPN connection...');
+      if (vpnState == VpnEngine.vpnConnected) {
+        await VpnEngine.stopVpn();
+        return;
+      }
 
       final data = Base64Decoder().convert(vpn.OpenVPNConfigDataBase64);
       final config = Utf8Decoder().convert(data);
-
-      debugPrint('Decoded config length: ${config.length}');
 
       final vpnConfig = VpnConfig(
         country: vpn.CountryLong,
@@ -83,15 +88,21 @@ class HomeProvider extends ChangeNotifier {
       );
 
       await VpnEngine.startVpn(vpnConfig);
-
-      debugPrint('VPN start command executed.');
     } catch (e, stackTrace) {
       debugPrint('VPN connection error: $e');
       debugPrint('$stackTrace');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('VPN operation failed. Please try again or choose another server.')),
+        );
+      }
+    } finally {
+      _commandInProgress = false;
     }
   }
 
-  void changevpnState(vpnV) {
+  void changevpnState(String vpnV) {
+    if (vpnState == vpnV) return;
     vpnState = vpnV;
     notifyListeners();
   }
@@ -117,11 +128,13 @@ class HomeProvider extends ChangeNotifier {
   String get getButtonText {
     switch (vpnState) {
       case VpnEngine.vpnDisconnected:
+      case VpnEngine.vpnDenied:
+      case VpnEngine.vpnNoConnection:
         return 'Tap to Connect';
       case VpnEngine.vpnConnected:
-        return '  Disconnect  ';
+        return 'Tap to Disconnect';
       default:
-        return '  Connecting...  ';
+        return 'Connecting...';
     }
   }
 

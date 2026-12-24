@@ -3,9 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:vpn_app/Constant.dart';
-import 'package:vpn_app/Controller/Helpers/Pref.dart';
 import 'package:vpn_app/Controller/HomeProvider.dart';
-import 'package:vpn_app/Controller/services/vpn_engine.dart';
 import 'package:vpn_app/Models/vpn.dart';
 class VpnCard extends StatelessWidget {
   final Vpn vpn;
@@ -15,21 +13,16 @@ class VpnCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final homeProvider = Provider.of<HomeProvider>(context);
     return InkWell(
-      onTap: (){
-        // homeProvider.vpn = vpn;
-        homeProvider.setVpn(vpn);
-        // Pref.vpn = vpn;
-        Navigator.pop(context);
-
-
-        if(homeProvider.vpnState == VpnEngine.vpnConnected){
-          VpnEngine.stopVpn();
-          Future.delayed(
-            const Duration(seconds: 2), ()=>homeProvider.connectToVpn(context)
+      onTap: () async {
+        if (!homeProvider.canConnect) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Disconnect the current VPN before changing servers.')),
           );
-        }else{
-          homeProvider.connectToVpn(context);
+          return;
         }
+        homeProvider.setVpn(vpn);
+        await homeProvider.connectToVpn(context);
+        if (context.mounted) Navigator.pop(context);
       },
       child: Container(
         height: 60,
@@ -45,14 +38,13 @@ class VpnCard extends StatelessWidget {
               Icon(Icons.speed,color: Colors.blueAccent,size: 20,)
             ],
           ),
-          leading: Container(
+          leading: SizedBox(
             height: 30,
             width: 38,
-            decoration: BoxDecoration(
-                image: DecorationImage(
-                    image: AssetImage('assets/flags/${vpn.CountryShort.toLowerCase()}.png'),
-                    fit: BoxFit.fill
-                )
+            child: Image.asset(
+              'assets/flags/${vpn.CountryShort.toLowerCase()}.png',
+              fit: BoxFit.fill,
+              errorBuilder: (context, error, stackTrace) => const Icon(Icons.flag),
             ),
           ),
         ),

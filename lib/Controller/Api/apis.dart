@@ -96,6 +96,7 @@ import 'dart:convert';
 import 'dart:developer';
 
 import 'package:csv/csv.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:vpn_app/Controller/Helpers/Pref.dart';
 import 'package:vpn_app/Models/vpn.dart';
@@ -103,62 +104,40 @@ import 'package:vpn_app/Models/NetworkDetails.dart';
 
 class Api {
   // Primary backend server
-  static const String _backendUrl = 'http://localhost:5000/api/vpn-servers';
+  // Set with --dart-define=BACKEND_URL=https://your-host/api/vpn-servers (localhost is unreachable from a device)
+  static const String _backendUrl =
+      String.fromEnvironment('BACKEND_URL');
 
   // Fallback to direct VPNGate API
   static const String _fallbackUrl = 'https://www.vpngate.net/api/iphone/';
 
   // Retry configuration
-  static const int _maxRetries = 2;
-  static const Duration _retryDelay = Duration(seconds: 2);
+  static const Duration _requestTimeout = Duration(seconds: 90);
 
   /// Fetch CSV data with automatic fallback to direct API
-  static Future<String> _fetchRawData({int retryCount = 0}) async {
-    try {
-      // Try backend server first
-      log('Attempting to fetch from backend server...');
-      final response = await http
-          .get(Uri.parse(_backendUrl))
-          .timeout(const Duration(seconds: 15));
-
-      if (response.statusCode == 200 && response.body.isNotEmpty) {
-        log('Successfully fetched from backend server');
-        return response.body;
-      }
-
-      throw Exception('Backend returned status ${response.statusCode}');
-    } catch (backendError) {
-      log('Backend error: $backendError');
-
-      // Fallback to direct VPNGate API
-      if (retryCount < _maxRetries) {
-        log('Retrying with fallback API (attempt ${retryCount + 1}/$_maxRetries)...');
-        await Future.delayed(_retryDelay);
-
-        try {
-          final fallbackResponse = await http
-              .get(Uri.parse(_fallbackUrl))
-              .timeout(const Duration(seconds: 20));
-
-          if (fallbackResponse.statusCode == 200) {
-            log('Successfully fetched from fallback API');
-            return fallbackResponse.body;
-          }
-
-          throw Exception('Fallback returned status ${fallbackResponse.statusCode}');
-        } catch (fallbackError) {
-          log('Fallback error: $fallbackError');
-
-          // Retry if attempts remain
-          if (retryCount + 1 < _maxRetries) {
-            return _fetchRawData(retryCount: retryCount + 1);
-          }
-          rethrow;
+  static Future<String> _fetchRawData() async {
+    if (_backendUrl.isNotEmpty) {
+      try {
+        final uri = Uri.parse(_backendUrl);
+        if (uri.scheme != 'https' || uri.host.isEmpty) {
+          throw const FormatException('Backend URL must use HTTPS');
         }
+        final response = await http.get(uri).timeout(_requestTimeout);
+        if (response.statusCode == 200 && response.body.isNotEmpty) {
+          _parseCsvData(response.body);
+          return response.body;
+        }
+        throw Exception('Backend returned status ${response.statusCode}');
+      } catch (error) {
+        log('VPN backend unavailable; trying VPN Gate', error: error);
       }
-
-      rethrow;
     }
+    final response =
+        await http.get(Uri.parse(_fallbackUrl)).timeout(_requestTimeout);
+    if (response.statusCode != 200 || response.body.isEmpty) {
+      throw Exception('VPN Gate returned status ${response.statusCode}');
+    }
+    return response.body;
   }
 
   /// Parse CSV data from raw response
@@ -182,6 +161,10 @@ class Api {
     if (rows.length < 2) {
       throw Exception('No VPN servers found in response');
     }
+    final headers = rows.first.map((value) => value.toString().trim()).toSet();
+    if (!headers.containsAll({'CountryLong', 'CountryShort', 'OpenVPN_ConfigData_Base64'})) {
+      throw const FormatException('Invalid VPN server list');
+    }
 
     return rows;
   }
@@ -194,10 +177,18 @@ class Api {
 
   // Get all VPN servers.
   static Future<List<Vpn>> getVpnServers() async {
+    final rawData = await _fetchRawData();
+    final vpnList = parseVpnServers(rawData);
+    Pref.vpnList = vpnList;
+    return vpnList;
+  }
+
+  @visibleForTesting
+  static List<Vpn> parseVpnServers(String rawData) {
     final List<Vpn> vpnList = [];
 
     try {
-      final rows = await _fetchCsv();
+      final rows = _parseCsvData(rawData);
       final headers = rows.first
           .map((value) => value.toString().trim())
           .toList();
@@ -213,9 +204,15 @@ class Api {
           server[headers[j]] = row[j];
         }
 
-        vpnList.add(Vpn.fromJson(server));
+        final vpn = Vpn.fromJson(server);
+        if (vpn.CountryLong.isNotEmpty && vpn.OpenVPNConfigDataBase64.isNotEmpty) {
+          vpnList.add(vpn);
+        }
       }
 
+      if (vpnList.isEmpty) {
+        throw Exception('No usable VPN servers found');
+      }
       log('Loaded ${vpnList.length} VPN servers');
     } catch (e, stackTrace) {
       log(
@@ -224,9 +221,6 @@ class Api {
         stackTrace: stackTrace,
       );
       rethrow;
-    }
-    if(vpnList.isNotEmpty) {
-      Pref.vpnList = vpnList;
     }
     return vpnList;
   }
@@ -311,13 +305,28 @@ class Api {
   static Future<NetworkDetial?> getIPDetails() async {
     try {
       final res = await http.get(
-        Uri.parse('http://ip-api.com/json/'),
-      );
+        Uri.parse('https://ipwho.is/'),
+      ).timeout(const Duration(seconds: 20));
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
 
-        return NetworkDetial.fromJson(data);
+        if (data['success'] != true) return null;
+
+        return NetworkDetial.fromJson({
+          'status': 'success',
+          'country': data['country'] ?? '',
+          'countryCode': data['country_code'] ?? '',
+          'region': data['region_code'] ?? '',
+          'regionName': data['region'] ?? '',
+          'city': data['city'] ?? '',
+          'zip': data['postal'] ?? '',
+          'lat': data['latitude'] ?? 0,
+          'lon': data['longitude'] ?? 0,
+          'timezone': data['timezone']?['id'] ?? '',
+          'isp': data['connection']?['isp'] ?? '',
+          'query': data['ip'] ?? '',
+        });
       } else {
         print('API Error: ${res.statusCode}');
         return null;

@@ -11,7 +11,8 @@ class IPDetailsScreen extends StatefulWidget {
 }
 
 class _IPDetailsScreenState extends State<IPDetailsScreen> {
-  var data;
+  NetworkDetial? data;
+  bool loading = true;
 
   @override
   void initState(){
@@ -21,9 +22,11 @@ class _IPDetailsScreenState extends State<IPDetailsScreen> {
   Future<void> getData() async {
     var details = await Api.getIPDetails();
 
-    if (details != null) {
+    if (!mounted) return;
+    setState(() {
       data = details;
-    }
+      loading = false;
+    });
   }
   // getData()async{
   //   var ipData = NetworkDetial.fromJson({});
@@ -33,6 +36,7 @@ class _IPDetailsScreenState extends State<IPDetailsScreen> {
 
   @override
   Widget build(BuildContext context){
+    final details = data;
     return Scaffold(
       appBar: AppBar(
         title: Text('IP Address Detail', style: boldStyle,),
@@ -43,18 +47,18 @@ class _IPDetailsScreenState extends State<IPDetailsScreen> {
       ),
       body: ListView(
         children: [
-          IPDetailCard(title:'IP Address', subtitle: data?.query ?? 'Loading...',icon: Icons.lock_outline,),
-          IPDetailCard(title:'Internet Provider', subtitle: data?.isp ?? 'Loading...',icon: CupertinoIcons.hammer,),///??????
+          IPDetailCard(title:'IP Address', subtitle: data?.query ?? (loading ? 'Loading...' : 'Unavailable'),icon: Icons.lock_outline,),
+          IPDetailCard(title:'Internet Provider', subtitle: data?.isp ?? (loading ? 'Loading...' : 'Unavailable'),icon: CupertinoIcons.hammer,),
           IPDetailCard(title:'Location',
-            subtitle: (data!=null && data.country !=null && data.country.isNotEmpty)
-                ? '${data.city}, ${data.regionName}, ${data.country}'
-                :'Fetching ...',
+            subtitle: (details != null && details.country.isNotEmpty)
+                ? '${details.city}, ${details.regionName}, ${details.country}'
+                :(loading ? 'Fetching ...' : 'Unavailable'),
             icon: CupertinoIcons.location_solid,
           ),
-          IPDetailCard(title:'Pin-code', subtitle: data?.zip ?? 'Loading...',
+          IPDetailCard(title:'Pin-code', subtitle: data?.zip ?? (loading ? 'Loading...' : 'Unavailable'),
             icon: Icons.lock_outline,),
 
-          IPDetailCard(title:'Timezone', subtitle: data?.timezone ?? 'Loading...',
+          IPDetailCard(title:'Timezone', subtitle: data?.timezone ?? (loading ? 'Loading...' : 'Unavailable'),
             icon: CupertinoIcons.time,),
 
         ],

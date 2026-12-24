@@ -18,11 +18,6 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final homeProvider = Provider.of<HomeProvider>(context);
-
-    VpnEngine.vpnStageSnapshot().listen((event) {
-      homeProvider.changevpnState(event);
-    });
     return Scaffold(
       resizeToAvoidBottomInset: false,
       extendBodyBehindAppBar: true,
@@ -102,9 +97,6 @@ class HomeScreen extends StatelessWidget {
         button: true,
         child: InkWell(
           borderRadius: BorderRadius.circular(100),
-          // onTap: () {
-          //   homeProvider.changevpnState(VpnEngine.vpnConnected);
-          // },
           onTap: () async {
             await homeProvider.connectToVpn(context);
           },
@@ -115,13 +107,10 @@ class HomeScreen extends StatelessWidget {
                 gradient: LinearGradient(
                     begin: FractionalOffset.topRight,
                     end: FractionalOffset.bottomLeft,
-                    colors: [
-                      lightblue.withOpacity(0.08),
-                      lightgradientblue.withOpacity(0.08),
-                    ]),
+                    colors: homeProvider.getGradientDarkColor),
                 boxShadow: [
                   BoxShadow(
-                    color: lightgradientblue.withOpacity(0.08),
+                    color: homeProvider.getBoxShadowColor.withOpacity(0.08),
                     spreadRadius: 5,
                     blurRadius: 7,
                     offset: Offset(0, 3),
@@ -134,10 +123,10 @@ class HomeScreen extends StatelessWidget {
                   gradient: LinearGradient(
                       begin: FractionalOffset.topRight,
                       end: FractionalOffset.bottomLeft,
-                      colors: [blue, gradientblue]),
+                      colors: homeProvider.getButtonColor),
                   boxShadow: [
                     BoxShadow(
-                      color: blue.withOpacity(0.1),
+                      color: homeProvider.getBoxShadowColor.withOpacity(0.1),
                       spreadRadius: 5,
                       blurRadius: 7,
                       offset: Offset(0, 3),
@@ -150,17 +139,22 @@ class HomeScreen extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.power_settings_new,
                       size: 28,
-                      color: Iconbluecolor,
+                      color: homeProvider.vpnState == VpnEngine.vpnConnected
+                          ? green
+                          : homeProvider.vpnState == VpnEngine.vpnDisconnected
+                              ? blue
+                              : yellow,
                     ),
                     SizedBox(
                       height: 4,
                     ),
                     Text(
-                      'Tap to Connect',
+                      homeProvider.getButtonText,
                       style: greyStyle,
+                      textAlign: TextAlign.center,
                     )
                   ],
                 ),
@@ -172,19 +166,48 @@ class HomeScreen extends StatelessWidget {
 
   ///Connection Status Label
   Widget ConnectionStatusLabel() {
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(
-        color: Iconbluecolor,
-        borderRadius: BorderRadius.circular(25),
-      ),
-      margin: EdgeInsets.symmetric(horizontal: 70, vertical: 5),
-      child: Center(
-        child: Text(
-          'Disconnect',
-          style: boldStyle,
-        ),
-      ),
+    return Consumer<HomeProvider>(
+      builder: (context, homeProvider, child) {
+        String statusText;
+        Color statusColor;
+
+        switch (homeProvider.vpnState) {
+          case VpnEngine.vpnConnected:
+            statusText = 'Connected';
+            statusColor = green;
+            break;
+          case VpnEngine.vpnDisconnected:
+            statusText = 'Disconnected';
+            statusColor = Iconbluecolor;
+            break;
+          case VpnEngine.vpnDenied:
+            statusText = 'Permission denied';
+            statusColor = Iconbluecolor;
+            break;
+          case VpnEngine.vpnNoConnection:
+            statusText = 'No network';
+            statusColor = Iconbluecolor;
+            break;
+          default:
+            statusText = 'Connecting...';
+            statusColor = yellow;
+        }
+
+        return Container(
+          height: 50,
+          decoration: BoxDecoration(
+            color: statusColor,
+            borderRadius: BorderRadius.circular(25),
+          ),
+          margin: EdgeInsets.symmetric(horizontal: 70, vertical: 5),
+          child: Center(
+            child: Text(
+              statusText,
+              style: boldStyle,
+            ),
+          ),
+        );
+      },
     );
   }
 

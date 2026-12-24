@@ -106,28 +106,27 @@ CACHE_CHECK_PERIOD=120
 
 ### Flutter App Configuration
 
-The app automatically handles backend connectivity:
-- **Primary**: Backend server at `http://localhost:5000/api/vpn-servers`
-- **Fallback**: Direct VPNGate API at `https://www.vpngate.net/api/iphone/`
-- **Retry Logic**: 2 retries with 2-second delay between attempts
+By default, the app requests the server list directly from
+`https://www.vpngate.net/api/iphone/`; it does not require the backend.
+To use a deployed HTTPS backend, pass its URL when building or running:
 
-Configuration constants are in [`lib/Controller/Api/apis.dart`](lib/Controller/Api/apis.dart):
-
-```dart
-static const String _backendUrl = 'http://localhost:5000/api/vpn-servers';
-static const String _fallbackUrl = 'https://www.vpngate.net/api/iphone/';
-static const int _maxRetries = 2;
-static const Duration _retryDelay = Duration(seconds: 2);
+```bash
+flutter run --dart-define=BACKEND_URL=https://your-host/api/vpn-servers
 ```
+
+If the backend fails, the app falls back to VPN Gate. `localhost` on a phone
+refers to the phone itself, not the development computer.
+
+The Android VPN settings menu opens the system settings, where users can enable
+Always-on VPN and "Block connections without VPN" if supported. The app does
+not enable or verify these settings automatically; test them on the device.
 
 ## Error Handling
 
 The app implements robust error handling:
 
-1. **Backend Connection**: Attempts to connect to local backend server
-2. **Automatic Fallback**: Falls back to direct VPNGate API on backend failure
-3. **Retry Logic**: Retries failed requests up to 2 times
-4. **User Feedback**: Logs all connection attempts and errors
+Server-list failures show a retry option and retain cached servers when
+available. Cached and volunteer-operated servers may no longer be reachable.
 
 ## Project Structure
 
